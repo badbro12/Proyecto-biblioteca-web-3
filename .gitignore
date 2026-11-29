@@ -5,8 +5,10 @@
 # Permitir archivo de ejemplo
 !.env.example
 
-# Entorno virtual
+# Entorno virtual (cualquier nombre comun)
 .venv/
+venv/
+env/
 
 # Archivos temporales de Python
 __pycache__/

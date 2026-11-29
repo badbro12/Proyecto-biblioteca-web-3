@@ -4,17 +4,25 @@ from flask import Flask, request, jsonify, render_template
 from flask_mysqldb import MySQL
 from flask_jwt_extended import JWTManager, create_access_token, jwt_required
 
+
 load_dotenv(override=True)
 
 app = Flask(__name__)
 
+def required_env(name):
+    value = os.getenv(name)
+    if not value:
+        raise RuntimeError(f"Falta configurar la variable de entorno {name}")
+    return value
+
+
 # Conexion a la BD
-app.config['MYSQL_HOST'] = os.environ['DB_HOST']
-app.config['MYSQL_USER']= os.environ['DB_USER']
-app.config['MYSQL_PASSWORD'] = os.environ['DB_PASSWORD']
-app.config['MYSQL_DB'] = os.environ['DB_NAME']
+app.config['MYSQL_HOST'] = required_env('DB_HOST')
+app.config['MYSQL_USER'] = required_env('DB_USER')
+app.config['MYSQL_PASSWORD'] = required_env('DB_PASSWORD')
+app.config['MYSQL_DB'] = required_env('DB_NAME')
 app.config['MYSQL_CURSORCLASS'] = 'DictCursor'
-app.config['JWT_SECRET_KEY'] = os.environ['JWT_SECRET']
+app.config['JWT_SECRET_KEY'] = required_env('JWT_SECRET')
 
 mysql = MySQL(app)
 jwt = JWTManager(app)
@@ -22,14 +30,27 @@ jwt = JWTManager(app)
 
 @app.route('/')
 def inicio():
-    #return f"Conexion  BD biblioteca funcionando!!!!"
-    return jsonify({"mensaje":"API Biblioteca funcionando"})
+    return render_template("inicio.html")
 
-@app.route('/login', methods=['POST'])
+
+@app.route('/api/estado')
+def estado_api():
+    return jsonify({"mensaje": "API Biblioteca funcionando"})
+
+@app.route('/login', methods=['GET', 'POST'])
 def login():
-    data = request.get_json()
-    username = data['username']
-    password = data['password']
+    if request.method == 'GET':
+        return render_template("login.html")
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Se requiere un objeto JSON"}), 400
+
+    username = data.get('username')
+    password = data.get('password')
+    if not username or not password:
+        return jsonify({"error": "Faltan usuario o contraseña"}), 400
+
     if username == 'admin' and password == '123':
         #return jsonify({"token": "12345"})
         token = create_access_token(identity=username)
@@ -55,7 +76,7 @@ def pagina_modificar_libro(id):
 
 @app.route('/prestamos')
 def listado_de_prestamos():
-    return render_template("Lista-prestamos.html")
+    return render_template("prestamo.html")
 
 
 # GET /api/libros/
@@ -92,10 +113,17 @@ def registrar_libro():
     #    return jsonify({"error": "no autorizado"}),401
 
     datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({"error": "Se requiere un objeto JSON"}), 400
 
     titulo = datos.get('titulo')
     autor = datos.get('autor')
     stock = datos.get('stock')
+    if (not isinstance(titulo, str) or not titulo.strip()
+            or not isinstance(autor, str) or not autor.strip()):
+        return jsonify({"error": "Título y autor son obligatorios"}), 400
+    if isinstance(stock, bool) or not isinstance(stock, int) or stock < 0:
+        return jsonify({"error": "El stock debe ser un entero no negativo"}), 400
     
     cursor = mysql.connection.cursor()
     sql = "INSERT INTO libros (titulo, autor, stock) VALUES (%s, %s, %s)"
@@ -110,12 +138,24 @@ def registrar_libro():
 @app.route('/api/libros/<int:id>', methods = ['PUT'])
 def modificar_libro(id):
     datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({"error": "Se requiere un objeto JSON"}), 400
 
     titulo = datos.get('titulo')
     autor = datos.get('autor')
     stock = datos.get('stock')
+    if (not isinstance(titulo, str) or not titulo.strip()
+            or not isinstance(autor, str) or not autor.strip()):
+        return jsonify({"error": "Título y autor son obligatorios"}), 400
+    if isinstance(stock, bool) or not isinstance(stock, int) or stock < 0:
+        return jsonify({"error": "El stock debe ser un entero no negativo"}), 400
 
     cursor = mysql.connection.cursor()
+    cursor.execute("SELECT id FROM libros WHERE id = %s", (id,))
+    if cursor.fetchone() is None:
+        cursor.close()
+        return jsonify({"error": "Libro no encontrado"}), 404
+
     sql = "UPDATE libros SET titulo = %s, autor = %s, stock = %s WHERE id = %s"
     cursor.execute(sql, (titulo, autor, stock, id))
     mysql.connection.commit()
@@ -134,12 +174,16 @@ def eliminar_libro(id):
 
     resultado = cursor.fetchone()
     if resultado['total'] > 0:
+        cursor.close()
         return jsonify({"error": "no se puede eliminar el libro"}),400
 
     sql = "DELETE FROM libros WHERE id = %s"
     cursor.execute(sql, (id,))
+    eliminado = cursor.rowcount
     mysql.connection.commit()
     cursor.close()
+    if eliminado == 0:
+        return jsonify({"error": "Libro no encontrado"}), 404
     return jsonify({"mensaje": "Libro eliminado", "id":id}),200
 
 # GET /api/prestamos/
@@ -151,8 +195,9 @@ def listar_prestamos():
              FROM prestamos p
              INNER JOIN libros l ON l.id = p.libro_id
              ORDER BY p.id"""
-    datos = cursor.execute(sql)
+    cursor.execute(sql)
     prestamos = cursor.fetchall()
+    cursor.close()
     return jsonify(prestamos)
 
 
@@ -160,8 +205,15 @@ def listar_prestamos():
 @app.route('/api/prestamos', methods=['POST'])
 def registrar_prestamo():
     datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({"error": "Se requiere un objeto JSON"}), 400
+
     libro_id = datos.get('libro_id')
     estudiante = datos.get('estudiante')
+    if isinstance(libro_id, bool) or not isinstance(libro_id, int) or libro_id <= 0:
+        return jsonify({"error": "El ID del libro debe ser un entero positivo"}), 400
+    if not isinstance(estudiante, str) or not estudiante.strip():
+        return jsonify({"error": "El estudiante es obligatorio"}), 400
 
     cursor = mysql.connection.cursor()
 
@@ -169,8 +221,14 @@ def registrar_prestamo():
     cursor.execute(sql,(libro_id,))
     libro = cursor.fetchone()
 
+    if libro is None:
+        mysql.connection.rollback()
+        cursor.close()
+        return jsonify({"error": "Libro no encontrado"}), 404
+
     if libro['stock'] <= 0:
         mysql.connection.rollback()
+        cursor.close()
         return jsonify({"error":"No hay ejemplares"}),409
 
     sql = "UPDATE libros SET stock = stock - 1  WHERE id = %s AND stock > 0"
@@ -188,24 +246,37 @@ def registrar_prestamo():
 @app.route('/api/prestamos/<int:id>', methods = ['PATCH'])
 def devolver_prestamos(id):
     #datos = request.get_json(silent=True)
-    cursor = mysql.connection.cursor();
+    cursor = mysql.connection.cursor()
 
     sql="SELECT libro_id FROM prestamos WHERE id = %s"
     cursor.execute(sql,(id,))
     prestamo_inicial = cursor.fetchone()
+    if prestamo_inicial is None:
+        cursor.close()
+        return jsonify({"error": "Préstamo no encontrado"}), 404
+
     libro_id = prestamo_inicial['libro_id']
 
     sql = "SELECT id FROM libros WHERE id = %s FOR UPDATE"
     cursor.execute(sql,(libro_id,))
+    if cursor.fetchone() is None:
+        mysql.connection.rollback()
+        cursor.close()
+        return jsonify({"error": "Libro asociado no encontrado"}), 404
 
     sql = "SELECT estado FROM prestamos WHERE id = %s FOR UPDATE"
     cursor.execute(sql,(id,))
 
     prestamo = cursor.fetchone()
+    if prestamo is None:
+        mysql.connection.rollback()
+        cursor.close()
+        return jsonify({"error": "Préstamo no encontrado"}), 404
 
     if prestamo['estado'] == 'devuelto':
         mysql.connection.rollback()
-        return jsonify({"error":"Pretamos ya devuelto"}),409
+        cursor.close()
+        return jsonify({"error":"Préstamo ya devuelto"}),409
 
     sql = "UPDATE prestamos SET estado = 'devuelto', fecha_devolucion = NOW() WHERE id = %s "
     cursor.execute(sql, (id,))

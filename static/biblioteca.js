@@ -1,4 +1,15 @@
 document.addEventListener("DOMContentLoaded", function() {
+    let formularioLogin = document.getElementById("formLogin");
+    if (formularioLogin) {
+        formularioLogin.addEventListener("submit", iniciarSesion);
+        return;
+    }
+
+    if (!sessionStorage.getItem("access_token")) {
+        window.location.replace("/login");
+        return;
+    }
+
     let formulario = document.getElementById("formPrestamo");
 
     if (formulario) {
@@ -12,9 +23,52 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 });
 
+function fetchConAutenticacion(url, opciones = {}) {
+    let headers = new Headers(opciones.headers || {});
+    let token = sessionStorage.getItem("access_token");
+
+    if (token) {
+        headers.set("Authorization", "Bearer " + token);
+    }
+
+    return fetch(url, { ...opciones, headers: headers }).then(response => {
+        if (response.status === 401) {
+            sessionStorage.removeItem("access_token");
+            window.location.replace("/login");
+        }
+        return response;
+    });
+}
+
+function iniciarSesion(evento) {
+    evento.preventDefault();
+
+    let username = document.getElementById("loginUsername").value.trim();
+    let password = document.getElementById("loginPassword").value;
+    let mensaje = document.getElementById("errorLogin");
+    mensaje.textContent = "";
+
+    fetch("/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username, password: password })
+    })
+    .then(async response => {
+        let data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || "No se pudo iniciar sesión");
+        }
+        sessionStorage.setItem("access_token", data.access_token);
+        window.location.replace("/libros");
+    })
+    .catch(error => {
+        mensaje.textContent = error.message;
+    });
+}
+
 function listarLibros() {
 
-    fetch("/api/libros")
+    fetchConAutenticacion("/api/libros")
     .then(response => response.json())
     .then(data => {
 
@@ -34,14 +88,16 @@ function listarLibros() {
 
             let modificar = document.createElement("a");
             modificar.textContent = "Modificar";
+            modificar.className = "btn btn-sm btn-outline-primary";
             modificar.href = "/modificar-libro/" + data[i].id;
 
             celda.appendChild(modificar);
 
-            celda.appendChild(document.createTextNode(" | "));
+            celda.appendChild(document.createTextNode(" "));
 
             let eliminar = document.createElement("button");
             eliminar.textContent = "Eliminar";
+            eliminar.className = "btn btn-sm btn-outline-danger";
 
             eliminar.onclick = function() {
                 eliminarLibro(data[i].id);
@@ -79,7 +135,7 @@ function registrarLibro() {
         stock: stock
     };
 
-    fetch("/api/libros", {
+    fetchConAutenticacion("/api/libros", {
         method: "POST",
         headers: {
             "Content-Type": "application/json"
@@ -117,7 +173,7 @@ function buscarLibro() {
         return;
     }
 
-    fetch("/api/libros/" + id)
+    fetchConAutenticacion("/api/libros/" + id)
     .then(response => response.json())
     .then(data => {
 
@@ -147,7 +203,7 @@ function cargarLibroEditar() {
 
     let id = document.getElementById("editarId").value;
 
-    fetch("/api/libros/" + id)
+    fetchConAutenticacion("/api/libros/" + id)
     .then(response => response.json())
     .then(data => {
 
@@ -189,7 +245,7 @@ function modificarLibro() {
         stock: stock
     };
 
-    fetch("/api/libros/" + id, {
+    fetchConAutenticacion("/api/libros/" + id, {
         method: "PUT",
         headers: {
             "Content-Type": "application/json"
@@ -221,7 +277,7 @@ function eliminarLibro(id) {
         return;
     }
 
-    fetch("/api/libros/" + id, {
+    fetchConAutenticacion("/api/libros/" + id, {
         method: "DELETE"
     })
     .then(response => response.json())
@@ -246,7 +302,7 @@ function cargarLibros() {
 
     if (!select) return;
 
-    fetch("/api/libros")
+    fetchConAutenticacion("/api/libros")
     .then(response => response.json())
     .then(data => {
 
@@ -299,6 +355,7 @@ function cargarPrestamos() {
                 let boton = document.createElement("button");
                 boton.type = "button";
                 boton.textContent = "Devolver";
+                boton.className = "btn btn-sm btn-success";
                 boton.onclick = function() {
                     devolverPrestamo(data[i].id);
                 };

@@ -1,39 +1,43 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
-</head>
-<body>
-    
-<h2>Modificar libro</h2>
+{% extends "base.html" %}
+{% block title %}Modificar libro{% endblock %}
 
-<label>ID:</label>
-<input type="number" id="editarId" value="{{ id }}" readonly>
-<br><br>
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-body p-4">
+                <h1 class="h3 mb-4"><i class="bi bi-pencil-square me-2"></i>Modificar libro</h1>
 
-<label>Título:</label>
-<input type="text" id="editarTitulo">
-<br><br>
+                <div class="mb-3">
+                    <label for="editarId" class="form-label">ID</label>
+                    <input type="number" id="editarId" class="form-control" value="{{ id }}" readonly>
+                </div>
+                <div class="mb-3">
+                    <label for="editarTitulo" class="form-label">Título</label>
+                    <input type="text" id="editarTitulo" class="form-control">
+                </div>
+                <div class="mb-3">
+                    <label for="editarAutor" class="form-label">Autor</label>
+                    <input type="text" id="editarAutor" class="form-control">
+                </div>
+                <div class="mb-3">
+                    <label for="editarStock" class="form-label">Stock</label>
+                    <input type="number" id="editarStock" class="form-control" min="0">
+                </div>
 
-<label>Autor:</label>
-<input type="text" id="editarAutor">
-<br><br>
+                <button class="btn btn-primary" onclick="modificarLibro()">
+                    <i class="bi bi-save me-1"></i>Guardar cambios
+                </button>
+                <a href="/libros" class="btn btn-outline-secondary">Volver al listado</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
 
-<label>Stock:</label>
-<input type="number" id="editarStock" min="0">
-<br><br>
-
-<button onclick="modificarLibro()">Guardar cambios</button>
-
-<a href="/libros">Volver al listado</a>
-
-<script src="/static/biblioteca.js"></script>
-
+{% block scripts %}
+<script src="{{ url_for('static', filename='biblioteca.js') }}"></script>
 <script>
     cargarLibroEditar();
 </script>
-
-</body>
-</html>
+{% endblock %}
